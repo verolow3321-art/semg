@@ -1,0 +1,1437 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>건강 나무 키우기 - sEMG 하체 슬리브 게이미피케이션</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@500;700;900&display=swap');
+    body {
+      font-family: 'Noto Sans KR', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #F6F4EE;
+      color: #1E293B;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    .tab-btn.active {
+      background-color: #1B5E3A;
+      color: #FFFFFF;
+      box-shadow: 0 2px 6px rgba(27, 94, 58, 0.25);
+    }
+    .action-btn {
+      transition: transform 0.08s ease, box-shadow 0.08s ease, background-color 0.15s ease;
+    }
+    .action-btn:active {
+      transform: translateY(2px);
+    }
+    .fatigue-btn.selected {
+      border-color: #1B5E3A;
+      background-color: #ECFDF5;
+      box-shadow: 0 0 0 2px rgba(27, 94, 58, 0.2);
+    }
+    .toast-enter {
+      animation: toastPop 0.25s ease-out forwards;
+    }
+    @keyframes toastPop {
+      from { opacity: 0; transform: translate(-50%, 10px); }
+      to { opacity: 1; transform: translate(-50%, 0); }
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center justify-start py-4 px-3 sm:px-5">
+  <div class="w-full max-w-2xl bg-white rounded-3xl shadow-lg border border-stone-200 overflow-hidden">
+    <!-- 상단 헤더 -->
+    <header class="bg-[#1B5E3A] text-white px-5 py-4 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-2xl bg-white/15 flex items-center justify-center text-2xl" aria-hidden="true">🌳</div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-black tracking-tight leading-tight">내 건강 나무</h1>
+          <p class="text-xs sm:text-sm text-emerald-100 font-medium">MyoWare sEMG + Arduino UNO · 안전 휴식 관리</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2">
+        <span id="sleeveBadge" class="px-2.5 py-1.5 rounded-xl bg-emerald-900/60 border border-emerald-400/40 text-xs font-bold flex items-center gap-1.5">
+          <span id="sleeveDot" class="w-2.5 h-2.5 rounded-full bg-emerald-300"></span>
+          <span id="sleeveText">슬리브 대기</span>
+        </span>
+        <button id="btnSoundToggle" type="button"
+          class="px-3 py-1.5 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-bold flex items-center gap-1 transition"
+          aria-label="소리 켜기 또는 끄기">
+          <span id="soundIcon">🔊</span>
+          <span id="soundLabel" class="hidden sm:inline">소리</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 탭 전환 바 -->
+    <nav class="bg-stone-100 p-2 flex gap-2 border-b border-stone-200">
+      <button id="tabExercise" type="button"
+        class="tab-btn active flex-1 py-2.5 px-3 rounded-2xl text-base font-bold transition text-stone-700">
+        🌳 오늘 운동 · 나무 키우기
+      </button>
+      <button id="tabHealth" type="button"
+        class="tab-btn flex-1 py-2.5 px-3 rounded-2xl text-base font-bold transition text-stone-700">
+        📊 근력 추이 · 아두이노
+      </button>
+    </nav>
+
+    <!-- ===================== 탭 1: 어르신 운동 & 나무 성장 ===================== -->
+    <main id="panelExercise" class="p-4 sm:p-5 space-y-3.5">
+      <!-- 핵심 상태 카드 3개 -->
+      <div class="grid grid-cols-3 gap-2.5">
+        <div class="bg-emerald-50 border border-emerald-200 rounded-2xl p-3 text-center">
+          <div class="text-xs sm:text-sm font-bold text-emerald-800">나무 단계</div>
+          <div id="statLevel" class="text-lg sm:text-2xl font-black text-emerald-950 mt-0.5">Lv.1 씨앗</div>
+        </div>
+        <div class="bg-amber-50 border border-amber-200 rounded-2xl p-3 text-center">
+          <div class="text-xs sm:text-sm font-bold text-amber-800">누적 출석</div>
+          <div id="statDays" class="text-lg sm:text-2xl font-black text-amber-950 mt-0.5">0일</div>
+        </div>
+        <div class="bg-sky-50 border border-sky-200 rounded-2xl p-3 text-center">
+          <div class="text-xs sm:text-sm font-bold text-sky-800">오늘 성장 에너지</div>
+          <div id="statEnergy" class="text-lg sm:text-2xl font-black text-sky-950 mt-0.5">0 / 30</div>
+        </div>
+      </div>
+
+      <!-- 나무 캐릭터 애니메이션 캔버스 -->
+      <div class="relative rounded-3xl overflow-hidden border-2 border-emerald-200 bg-[#E8F5E9]">
+        <canvas id="treeCanvas" class="w-full block" style="height: 235px;"></canvas>
+        <!-- 상단 중앙 직관적 안내 배너 -->
+        <div class="absolute top-3 left-1/2 -translate-x-1/2 w-[92%] max-w-md">
+          <div id="cueBanner"
+            class="bg-white/95 backdrop-blur border-2 border-emerald-600 text-emerald-950 rounded-2xl px-4 py-1.5 text-center text-base sm:text-lg font-black shadow-sm">
+            운동 시작하기 버튼을 눌러주세요!
+          </div>
+        </div>
+        <!-- 근피로 예방 자동 휴식 오버레이 -->
+        <div id="restOverlay" class="hidden absolute inset-0 bg-emerald-950/75 backdrop-blur-xs flex flex-col items-center justify-center p-4 text-center text-white z-20">
+          <div class="text-4xl mb-1">😌</div>
+          <div class="text-xl font-black">잠시 다리 힘을 빼고 쉬어가요!</div>
+          <p class="text-sm text-emerald-100 mt-1">근육 피로와 뻐근함을 예방하기 위한 짧은 이완 시간입니다.</p>
+          <div id="restCountdown" class="text-4xl font-black text-amber-300 my-2">15초</div>
+          <button id="btnSkipRest" type="button"
+            class="px-5 py-2 rounded-xl bg-white text-emerald-950 text-sm font-black hover:bg-emerald-50 transition cursor-pointer">
+            충분히 쉬었어요 (다시 시작)
+          </button>
+        </div>
+        <!-- 좌측 하단 오늘 활동 및 세션 시간 -->
+        <div class="absolute bottom-2.5 left-3 bg-white/90 px-3 py-1 rounded-full text-xs font-bold text-stone-800 border border-stone-200 shadow-sm">
+          <span id="todayActivitySummary">감지된 움직임 0회 · 00:00</span>
+        </div>
+        <!-- 우측 하단 다음 단계 안내 -->
+        <div class="absolute bottom-2.5 right-3 bg-white/90 px-3 py-1 rounded-full text-xs font-bold text-emerald-900 border border-emerald-200 shadow-sm">
+          <span id="nextLevelHint">새싹(Lv.2)까지 2일</span>
+        </div>
+      </div>
+
+      <!-- 오늘 성장 에너지 & 휴식 주기 표시 바 -->
+      <div class="bg-sky-50/70 border border-sky-200 rounded-2xl px-4 py-2.5 space-y-1.5">
+        <div class="flex items-center justify-between text-xs sm:text-sm font-bold">
+          <span class="text-sky-900">오늘 나무 성장 게이지 (30 채우면 1일 완료)</span>
+          <span id="energyPctLabel" class="font-black text-sky-700">0%</span>
+        </div>
+        <div class="h-3.5 bg-white rounded-full overflow-hidden border border-sky-200">
+          <div id="energyBar" class="h-full bg-gradient-to-r from-sky-500 to-emerald-500 transition-all duration-200 rounded-full" style="width: 0%;"></div>
+        </div>
+        <div class="flex items-center justify-between text-[11px] font-bold text-stone-600">
+          <span>근피로 예방 휴식 알림: <strong id="restProgressLabel" class="text-emerald-800">10회마다 15초 휴식</strong></span>
+          <span id="baselineBadge" class="text-amber-800">안정 기준선: 120 ADC</span>
+        </div>
+      </div>
+
+      <!-- 실시간 sEMG 슬리브 파형 (Arduino 10-bit ADC 0~1023) & 통합 운동 시작하기 -->
+      <div class="bg-stone-50 border border-stone-200 rounded-2xl p-3.5 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs sm:text-sm font-bold text-stone-700">실시간 sEMG 신호 (Arduino 0~1023 ADC)</span>
+          <span id="emgReadout" class="text-xs sm:text-sm font-black text-emerald-700">대기 중 (120 ADC)</span>
+        </div>
+        <canvas id="emgWaveCanvas" class="w-full block rounded-xl bg-slate-900 border border-slate-700" style="height: 64px;"></canvas>
+
+        <!-- 논문 기반: 미세 근활성도 감지를 위한 개인별 민감도(임계치) & 기준선 보정 -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 bg-white border border-stone-200 rounded-xl p-2.5">
+          <div class="flex items-center justify-between gap-2">
+            <label for="thresholdSlider" class="text-xs font-bold text-stone-700 shrink-0">감지 임계치(민감도):</label>
+            <input id="thresholdSlider" type="range" min="25" max="220" value="65" class="flex-1 accent-amber-600" />
+            <span id="thresholdVal" class="text-xs font-black text-amber-700 w-16 text-right">+65 ADC</span>
+          </div>
+          <div class="flex items-center justify-between gap-2">
+            <label for="simStrength" class="text-xs font-bold text-stone-700 shrink-0">테스트 근력 세기:</label>
+            <input id="simStrength" type="range" min="40" max="140" value="100" class="flex-1 accent-emerald-700" />
+            <span id="simStrengthVal" class="text-xs font-black text-emerald-800 w-10 text-right">100%</span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <button id="btnToggleMeasure" type="button"
+            class="action-btn sm:col-span-2 py-4 px-5 rounded-2xl bg-[#1E7A46] hover:bg-[#19683B] text-white text-xl font-black shadow-[0_5px_0_#14532D] flex items-center justify-center gap-2 cursor-pointer">
+            <span id="btnToggleIcon">▶️</span>
+            <span id="btnToggleText">운동 시작하기</span>
+          </button>
+          <button id="btnManualStep" type="button"
+            class="action-btn py-4 px-4 rounded-2xl bg-white hover:bg-stone-100 border-2 border-emerald-600 text-emerald-900 text-base font-black flex items-center justify-center gap-1.5 cursor-pointer">
+            <span>👟</span>
+            <span id="btnManualText">1회 움직임</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 하단 보정·테스트 컨트롤 -->
+      <div class="pt-1.5 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2">
+        <button id="btnCalibrate" type="button"
+          class="px-3 py-1.5 rounded-xl bg-sky-100 hover:bg-sky-200 text-sky-900 text-xs font-bold transition cursor-pointer">
+          🎯 안정 기준선 재보정
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="btnQuickDay" type="button"
+            class="px-3 py-1.5 rounded-xl bg-amber-100 hover:bg-amber-200 text-amber-900 text-xs font-bold transition cursor-pointer">
+            ⏩ 하루 완료 체험 (+1일)
+          </button>
+          <button id="btnReset" type="button"
+            class="px-3 py-1.5 rounded-xl bg-stone-200 hover:bg-stone-300 text-stone-700 text-xs font-bold transition cursor-pointer">
+            초기화
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- ===================== 탭 2: 근력 추이 & 아두이노 연동 ===================== -->
+    <section id="panelHealth" class="hidden p-4 sm:p-5 space-y-4">
+      <!-- 개인 기준선 대비 근활성도 변화 요약 카드 -->
+      <div class="bg-stone-50 border border-stone-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <div class="text-xs font-bold text-stone-500">개인 기준선 대비 하체 근활성도 추이</div>
+          <div id="sarcopeniaStatus" class="text-xl font-black text-stone-700 mt-0.5">측정 데이터 대기 중</div>
+          <p id="sarcopeniaDesc" class="text-xs sm:text-sm text-stone-600 mt-1">
+            운동을 완료하면 개인 초기 기준선(Baseline) 대비 평균 sEMG 진폭(ADC)과 피로 기록이 누적됩니다.
+          </p>
+        </div>
+        <div class="flex gap-2 shrink-0">
+          <div class="bg-white border border-stone-200 rounded-xl px-3 py-2 text-center">
+            <div class="text-[11px] font-bold text-stone-500">초기 평균</div>
+            <div id="baselineReadout" class="text-base font-black text-stone-800">-</div>
+          </div>
+          <div class="bg-white border border-stone-200 rounded-xl px-3 py-2 text-center">
+            <div class="text-[11px] font-bold text-stone-500">최근 평균</div>
+            <div id="recentAvgReadout" class="text-base font-black text-emerald-700">-</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 일별 근활성도 추이 그래프 -->
+      <div class="bg-white border border-stone-200 rounded-2xl p-4 space-y-2">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm sm:text-base font-black text-stone-800">일별 평균 sEMG 진폭 추이 (기준선 대비 +ADC)</h2>
+          <span id="fatigueSummaryBadge" class="text-xs font-bold text-emerald-700">최근 피로도: 기록 없음</span>
+        </div>
+        <div class="w-full">
+          <canvas id="trendCanvas" class="w-full block" style="height: 180px;"></canvas>
+        </div>
+      </div>
+
+      <!-- 아두이노 시리얼 로그 미리보기 & 코드 복사 -->
+      <div class="bg-slate-900 text-slate-100 rounded-2xl p-4 space-y-3">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <h3 class="text-sm font-bold text-emerald-400">MyoWare + Arduino UNO 시리얼 로그 (115200 baud)</h3>
+            <p class="text-xs text-slate-400">안정 기준선 자동 보정 · 미세 근활성도 임계치 · 10회마다 휴식 알림 포함</p>
+          </div>
+          <button id="btnCopyArduino" type="button"
+            class="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition shrink-0 cursor-pointer">
+            📋 아두이노(.ino) 코드 복사
+          </button>
+        </div>
+        <pre id="serialLogBox" class="bg-slate-950 rounded-xl p-3 text-xs font-mono text-emerald-300 h-32 overflow-y-auto leading-relaxed">MyoWare sEMG + Arduino UNO Ready (Baseline=120, Th=+65)</pre>
+      </div>
+    </section>
+  </div>
+
+  <!-- 오늘 목표 달성 & 근피로/통증 체크 모달 -->
+  <div id="completeModal" class="hidden fixed inset-0 bg-black/50 backdrop-blur-xs z-50 flex items-center justify-center p-4">
+    <div class="bg-white rounded-3xl max-w-sm w-full p-6 text-center shadow-2xl border-2 border-emerald-500 space-y-4">
+      <div id="modalEmoji" class="text-6xl">🌳</div>
+      <div>
+        <h2 id="modalTitle" class="text-2xl font-black text-emerald-900">오늘 운동 완료!</h2>
+        <p id="modalBody" class="text-sm sm:text-base font-medium text-stone-600 mt-1">
+          건강 나무가 쑥쑥 자랐어요! 다리 컨디션은 어떠신가요?
+        </p>
+      </div>
+      <div class="bg-emerald-50 rounded-2xl p-3 flex justify-around text-sm font-bold text-emerald-900">
+        <div>누적 <span id="modalDays" class="text-lg font-black">1일</span></div>
+        <div>평균 진폭 <span id="modalPeak" class="text-lg font-black">+140 ADC</span></div>
+      </div>
+
+      <!-- 근피로·통증 간단 체크 (논문 42% 피로/뻐근함 보고 반영) -->
+      <div class="space-y-2 text-left">
+        <div class="text-xs font-bold text-stone-600 text-center">오늘 다리 피로도 체크 (다음 임계치 자동 반영)</div>
+        <div class="grid grid-cols-3 gap-2">
+          <button type="button" data-fatigue="good" class="fatigue-btn selected border-2 border-stone-200 rounded-2xl p-2.5 text-center cursor-pointer">
+            <div class="text-2xl">😊</div>
+            <div class="text-xs font-black text-stone-800 mt-1">거뜬해요</div>
+          </button>
+          <button type="button" data-fatigue="moderate" class="fatigue-btn border-2 border-stone-200 rounded-2xl p-2.5 text-center cursor-pointer">
+            <div class="text-2xl">😌</div>
+            <div class="text-xs font-black text-stone-800 mt-1">적당해요</div>
+          </button>
+          <button type="button" data-fatigue="tired" class="fatigue-btn border-2 border-stone-200 rounded-2xl p-2.5 text-center cursor-pointer">
+            <div class="text-2xl">😣</div>
+            <div class="text-xs font-black text-amber-800 mt-1">뻐근해요</div>
+          </button>
+        </div>
+      </div>
+
+      <button id="btnCloseModal" type="button"
+        class="w-full py-3.5 rounded-2xl bg-[#1B5E3A] hover:bg-[#154A2E] text-white text-lg font-black transition cursor-pointer">
+        기록 저장하고 닫기
+      </button>
+    </div>
+  </div>
+
+  <!-- 토스트 알림 -->
+  <div id="toast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-5 py-2.5 rounded-full text-sm font-bold shadow-lg z-50"></div>
+
+  <script>
+    (() => {
+      // ==================== 1. 상수 (MyoWare + Arduino UNO 10-bit ADC 기준) ====================
+      const DAILY_ENERGY_GOAL = 30;
+      const AUTO_INTERVAL_SEC = 0.85;
+      const MOVES_PER_REST = 10;      // 10회 움직임마다 근피로 예방 짧은 휴식 안내
+      const REST_DURATION_SEC = 15;   // 15초 근육 이완 휴식
+      const ADC_MAX = 1023;
+
+      const STAGES = [
+        { level: 1, name: '씨앗', minDays: 0, emoji: '🌰' },
+        { level: 2, name: '새싹', minDays: 2, emoji: '🌱' },
+        { level: 3, name: '묘목', minDays: 5, emoji: '🪴' },
+        { level: 4, name: '큰 나무', minDays: 10, emoji: '🌳' },
+        { level: 5, name: '열매 나무', minDays: 20, emoji: '🍎' }
+      ];
+
+      const FATIGUE_LABELS = {
+        good: '😊 거뜬함',
+        moderate: '😌 적당함',
+        tired: '😣 뻐근함 (휴식·민감도 완화 권장)'
+      };
+
+      const STORAGE_KEY = 'semg_health_tree_pmc_v4';
+
+      // ==================== 2. 상태 관리 ====================
+      let state = {
+        totalDays: 0,
+        todayEnergy: 0,
+        todayMoves: 0,
+        baselineAdc: 120,     // 안정 시 기준선 (MyoWare + Arduino UNO 0~1023)
+        thresholdOffset: 65,  // 기준선 대비 감지 임계치 (+25 ~ +220 ADC, 미세 근활성도 대응)
+        initialAvgDiff: 0,    // 초기 세션 평균 진폭 (+ADC)
+        history: [],          // [{ day, avgDiff, fatigue }]
+        soundOn: true,
+        strengthScale: 100
+      };
+
+      let isMeasuring = false;
+      let isResting = false;
+      let restRemainingSec = 0;
+      let movesSinceRest = 0;
+      let sessionElapsedSec = 0;
+      let selectedFatigue = 'good';
+
+      let cycleTimer = 0;
+      let emgBurstEnv = 0;
+      let lastBurstDiff = 140;
+      let currentAdc = 120;
+      let emgWaveHistory = new Array(90).fill(120);
+      let sessionDiffs = [];
+      let animTime = 0;
+      let treeBounce = 0;
+      let rewards = [];
+      let floatTexts = [];
+      let sparkles = [];
+      let serialLines = ['MyoWare sEMG + Arduino UNO Ready (Baseline=120, Th=+65)'];
+
+      // ==================== 3. Web Audio API 부드러운 안내음 ====================
+      let audioCtx = null;
+      function ensureAudio() {
+        if (!state.soundOn) return null;
+        if (!audioCtx) {
+          const Ctx = window.AudioContext || window.webkitAudioContext;
+          if (Ctx) audioCtx = new Ctx();
+        }
+        if (audioCtx && audioCtx.state === 'suspended') {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, durationSec, delaySec = 0, vol = 0.14) {
+        const ctx = ensureAudio();
+        if (!ctx) return;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, ctx.currentTime + delaySec);
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + delaySec);
+        gain.gain.exponentialRampToValueAtTime(vol, ctx.currentTime + delaySec + 0.015);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + delaySec + durationSec);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + delaySec);
+        osc.stop(ctx.currentTime + delaySec + durationSec + 0.02);
+      }
+
+      function playRewardSound(gainAmount) {
+        if (gainAmount <= 1) {
+          playTone(523.25, 0.09, 0, 0.11);
+        } else if (gainAmount === 2) {
+          playTone(587.33, 0.08, 0, 0.12);
+          playTone(783.99, 0.10, 0.07, 0.12);
+        } else {
+          playTone(523.25, 0.09, 0, 0.14);
+          playTone(659.25, 0.09, 0.08, 0.14);
+          playTone(880.00, 0.14, 0.16, 0.14);
+        }
+      }
+
+      function playRestChime() {
+        playTone(440, 0.18, 0, 0.12);
+        playTone(392, 0.25, 0.18, 0.12);
+      }
+
+      function playCompleteChime() {
+        playTone(523.25, 0.14, 0, 0.16);
+        playTone(659.25, 0.14, 0.13, 0.16);
+        playTone(783.99, 0.14, 0.26, 0.16);
+        playTone(1046.5, 0.35, 0.39, 0.18);
+      }
+
+      // ==================== 4. 저장소 ====================
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (raw) {
+            const p = JSON.parse(raw);
+            state.totalDays = Number(p.totalDays) || 0;
+            state.todayEnergy = Number(p.todayEnergy) || 0;
+            state.todayMoves = Number(p.todayMoves) || 0;
+            state.baselineAdc = Number(p.baselineAdc) || 120;
+            state.thresholdOffset = Number(p.thresholdOffset) || 65;
+            state.initialAvgDiff = Number(p.initialAvgDiff) || 0;
+            state.history = Array.isArray(p.history) ? p.history : [];
+            if (typeof p.soundOn === 'boolean') state.soundOn = p.soundOn;
+          }
+        } catch (e) {}
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            totalDays: state.totalDays,
+            todayEnergy: state.todayEnergy,
+            todayMoves: state.todayMoves,
+            baselineAdc: state.baselineAdc,
+            thresholdOffset: state.thresholdOffset,
+            initialAvgDiff: state.initialAvgDiff,
+            history: state.history.slice(-14),
+            soundOn: state.soundOn
+          }));
+        } catch (e) {}
+      }
+
+      function getStage(days) {
+        let cur = STAGES[0];
+        for (const s of STAGES) if (days >= s.minDays) cur = s;
+        return cur;
+      }
+
+      function getNextStage(days) {
+        for (const s of STAGES) if (days < s.minDays) return s;
+        return null;
+      }
+
+      function formatTime(sec) {
+        const m = Math.floor(sec / 60);
+        const s = Math.floor(sec % 60);
+        return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+      }
+
+      // ==================== 5. DOM 요소 ====================
+      const el = {
+        sleeveDot: document.getElementById('sleeveDot'),
+        sleeveText: document.getElementById('sleeveText'),
+        btnSoundToggle: document.getElementById('btnSoundToggle'),
+        soundIcon: document.getElementById('soundIcon'),
+        soundLabel: document.getElementById('soundLabel'),
+        tabExercise: document.getElementById('tabExercise'),
+        tabHealth: document.getElementById('tabHealth'),
+        panelExercise: document.getElementById('panelExercise'),
+        panelHealth: document.getElementById('panelHealth'),
+        statLevel: document.getElementById('statLevel'),
+        statDays: document.getElementById('statDays'),
+        statEnergy: document.getElementById('statEnergy'),
+        cueBanner: document.getElementById('cueBanner'),
+        restOverlay: document.getElementById('restOverlay'),
+        restCountdown: document.getElementById('restCountdown'),
+        btnSkipRest: document.getElementById('btnSkipRest'),
+        todayActivitySummary: document.getElementById('todayActivitySummary'),
+        nextLevelHint: document.getElementById('nextLevelHint'),
+        energyPctLabel: document.getElementById('energyPctLabel'),
+        energyBar: document.getElementById('energyBar'),
+        restProgressLabel: document.getElementById('restProgressLabel'),
+        baselineBadge: document.getElementById('baselineBadge'),
+        emgReadout: document.getElementById('emgReadout'),
+        emgWaveCanvas: document.getElementById('emgWaveCanvas'),
+        thresholdSlider: document.getElementById('thresholdSlider'),
+        thresholdVal: document.getElementById('thresholdVal'),
+        simStrength: document.getElementById('simStrength'),
+        simStrengthVal: document.getElementById('simStrengthVal'),
+        btnToggleMeasure: document.getElementById('btnToggleMeasure'),
+        btnToggleIcon: document.getElementById('btnToggleIcon'),
+        btnToggleText: document.getElementById('btnToggleText'),
+        btnManualStep: document.getElementById('btnManualStep'),
+        btnCalibrate: document.getElementById('btnCalibrate'),
+        btnQuickDay: document.getElementById('btnQuickDay'),
+        btnReset: document.getElementById('btnReset'),
+        treeCanvas: document.getElementById('treeCanvas'),
+        trendCanvas: document.getElementById('trendCanvas'),
+        sarcopeniaStatus: document.getElementById('sarcopeniaStatus'),
+        sarcopeniaDesc: document.getElementById('sarcopeniaDesc'),
+        baselineReadout: document.getElementById('baselineReadout'),
+        recentAvgReadout: document.getElementById('recentAvgReadout'),
+        fatigueSummaryBadge: document.getElementById('fatigueSummaryBadge'),
+        serialLogBox: document.getElementById('serialLogBox'),
+        btnCopyArduino: document.getElementById('btnCopyArduino'),
+        completeModal: document.getElementById('completeModal'),
+        modalEmoji: document.getElementById('modalEmoji'),
+        modalTitle: document.getElementById('modalTitle'),
+        modalBody: document.getElementById('modalBody'),
+        modalDays: document.getElementById('modalDays'),
+        modalPeak: document.getElementById('modalPeak'),
+        btnCloseModal: document.getElementById('btnCloseModal'),
+        toast: document.getElementById('toast')
+      };
+
+      const fatigueButtons = Array.from(document.querySelectorAll('.fatigue-btn'));
+
+      // ==================== 6. 토스트 & 시리얼 로그 ====================
+      let toastTimer = null;
+      function showToast(msg) {
+        el.toast.textContent = msg;
+        el.toast.classList.remove('hidden', 'toast-enter');
+        void el.toast.offsetWidth;
+        el.toast.classList.add('toast-enter');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.toast.classList.add('hidden'), 2400);
+      }
+
+      function addSerialLog(line) {
+        serialLines.push(line);
+        if (serialLines.length > 35) serialLines.shift();
+        el.serialLogBox.textContent = serialLines.join('\n');
+        el.serialLogBox.scrollTop = el.serialLogBox.scrollHeight;
+      }
+
+      // ==================== 7. UI 갱신 ====================
+      function updateUI() {
+        const stage = getStage(state.totalDays);
+        const nextStage = getNextStage(state.totalDays);
+
+        el.statLevel.textContent = `Lv.${stage.level} ${stage.name}`;
+        el.statDays.textContent = `${state.totalDays}일`;
+        el.statEnergy.textContent = `${state.todayEnergy} / ${DAILY_ENERGY_GOAL}`;
+
+        const pct = Math.min(100, Math.round((state.todayEnergy / DAILY_ENERGY_GOAL) * 100));
+        el.energyBar.style.width = `${pct}%`;
+        el.energyPctLabel.textContent = `${pct}%`;
+
+        el.todayActivitySummary.textContent = `감지된 움직임 ${state.todayMoves}회 · ${formatTime(sessionElapsedSec)}`;
+        el.nextLevelHint.textContent = nextStage
+          ? `${nextStage.name}(Lv.${nextStage.level})까지 ${nextStage.minDays - state.totalDays}일`
+          : '최고 단계 건강 나무 달성! 🌟';
+
+        const untilRest = Math.max(0, MOVES_PER_REST - movesSinceRest);
+        el.restProgressLabel.textContent = isResting
+          ? `휴식 중 (${Math.ceil(restRemainingSec)}초 남음)`
+          : `${untilRest}회 후 15초 휴식`;
+
+        el.baselineBadge.textContent = `안정 기준선: ${state.baselineAdc} ADC`;
+        el.thresholdSlider.value = String(state.thresholdOffset);
+        el.thresholdVal.textContent = `+${state.thresholdOffset} ADC`;
+        el.simStrength.value = String(state.strengthScale);
+        el.simStrengthVal.textContent = `${state.strengthScale}%`;
+
+        el.soundIcon.textContent = state.soundOn ? '🔊' : '🔇';
+        el.soundLabel.textContent = state.soundOn ? '소리' : '음소거';
+
+        el.restOverlay.classList.toggle('hidden', !isResting);
+
+        if (isResting) {
+          el.sleeveDot.className = 'w-2.5 h-2.5 rounded-full bg-sky-300 animate-pulse';
+          el.sleeveText.textContent = '이완 휴식 중';
+          el.btnToggleIcon.textContent = '⏸️';
+          el.btnToggleText.textContent = '휴식 중...';
+          el.btnToggleMeasure.className = 'action-btn sm:col-span-2 py-4 px-5 rounded-2xl bg-sky-600 hover:bg-sky-700 text-white text-xl font-black shadow-[0_5px_0_#075985] flex items-center justify-center gap-2 cursor-pointer';
+        } else if (isMeasuring) {
+          el.sleeveDot.className = 'w-2.5 h-2.5 rounded-full bg-amber-300 animate-pulse';
+          el.sleeveText.textContent = '운동 측정 중';
+          el.btnToggleIcon.textContent = '⏸️';
+          el.btnToggleText.textContent = '운동 일시정지';
+          el.btnToggleMeasure.className = 'action-btn sm:col-span-2 py-4 px-5 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white text-xl font-black shadow-[0_5px_0_#92400E] flex items-center justify-center gap-2 cursor-pointer';
+          el.cueBanner.textContent = '🌿 움직임을 감지해 나무에 보상을 주고 있어요!';
+          el.cueBanner.className = 'bg-emerald-50 border-2 border-emerald-600 text-emerald-950 rounded-2xl px-4 py-1.5 text-center text-base sm:text-lg font-black shadow-sm';
+        } else {
+          el.sleeveDot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-300';
+          el.sleeveText.textContent = '슬리브 대기';
+          el.btnToggleIcon.textContent = '▶️';
+          el.btnToggleText.textContent = '운동 시작하기';
+          el.btnToggleMeasure.className = 'action-btn sm:col-span-2 py-4 px-5 rounded-2xl bg-[#1E7A46] hover:bg-[#19683B] text-white text-xl font-black shadow-[0_5px_0_#14532D] flex items-center justify-center gap-2 cursor-pointer';
+          el.cueBanner.textContent = '운동 시작하기 버튼을 눌러주세요!';
+          el.cueBanner.className = 'bg-white/95 border-2 border-emerald-600 text-emerald-950 rounded-2xl px-4 py-1.5 text-center text-base sm:text-lg font-black shadow-sm';
+        }
+
+        updateHealthPanel();
+      }
+
+      function updateHealthPanel() {
+        if (state.history.length === 0) {
+          el.baselineReadout.textContent = '-';
+          el.recentAvgReadout.textContent = '-';
+          el.fatigueSummaryBadge.textContent = '최근 피로도: 기록 없음';
+          el.sarcopeniaStatus.textContent = '측정 데이터 대기 중';
+          el.sarcopeniaStatus.className = 'text-xl font-black text-stone-700 mt-0.5';
+          el.sarcopeniaDesc.textContent = '운동을 완료하면 개인 초기 기준선 대비 평균 sEMG 진폭(ADC) 추이가 기록됩니다.';
+        } else {
+          const recentSlice = state.history.slice(-3);
+          const recentAvg = Math.round(recentSlice.reduce((a, b) => a + b.avgDiff, 0) / recentSlice.length);
+          const base = state.initialAvgDiff || state.history[0].avgDiff;
+          const latest = state.history[state.history.length - 1];
+
+          el.baselineReadout.textContent = `+${base} ADC`;
+          el.recentAvgReadout.textContent = `+${recentAvg} ADC`;
+          el.fatigueSummaryBadge.textContent = `최근 피로도: ${FATIGUE_LABELS[latest.fatigue] || '기록됨'}`;
+
+          const ratio = base > 0 ? Math.round((recentAvg / base) * 100) : 100;
+          if (ratio < 80) {
+            el.sarcopeniaStatus.textContent = `⚠️ 초기 대비 활동 진폭 저하 (${ratio}%)`;
+            el.sarcopeniaStatus.className = 'text-xl font-black text-amber-700 mt-0.5';
+            el.sarcopeniaDesc.textContent = `초기 평균(+${base} ADC) 대비 최근 진폭이 낮아졌습니다. 충분한 휴식 후 재측정하거나 전문가 상담을 권장합니다.`;
+          } else {
+            el.sarcopeniaStatus.textContent = `✅ 안정적 추이 유지 (초기 대비 ${ratio}%)`;
+            el.sarcopeniaStatus.className = 'text-xl font-black text-emerald-800 mt-0.5';
+            el.sarcopeniaDesc.textContent = `초기 평균(+${base} ADC) 대비 꾸준한 하체 근활성도를 유지하고 있습니다.`;
+          }
+        }
+        drawTrendChart();
+      }
+
+      // ==================== 8. 근피로 휴식 & 동작 감지 ====================
+      function startRestBreak() {
+        isResting = true;
+        restRemainingSec = REST_DURATION_SEC;
+        movesSinceRest = 0;
+        el.restCountdown.textContent = `${REST_DURATION_SEC}초`;
+        playRestChime();
+        addSerialLog(`REST_BREAK,duration=${REST_DURATION_SEC}s,reason=FATIGUE_PREVENTION`);
+        updateUI();
+      }
+
+      function endRestBreak() {
+        isResting = false;
+        restRemainingSec = 0;
+        cycleTimer = 0;
+        playTone(587.33, 0.12, 0, 0.12);
+        addSerialLog('REST_END,status=RESUMED');
+        updateUI();
+      }
+
+      function triggerMovementBurst() {
+        if (isResting) return;
+
+        // Arduino UNO 10-bit ADC 기반: 기준선(Baseline) 대비 순수 증가분(+ADC) 계산
+        const scale = state.strengthScale / 100;
+        const rawDiff = Math.round((75 + Math.random() * 145) * scale); // +30 ~ +310 ADC
+        const peakAdc = Math.min(ADC_MAX, state.baselineAdc + rawDiff);
+        lastBurstDiff = rawDiff;
+        emgBurstEnv = 1.0;
+
+        // 논문 핵심: 설정한 민감도(임계치)를 넘어야 유효한 자발적 근수축으로 인정
+        if (rawDiff < state.thresholdOffset) {
+          addSerialLog(`BELOW_TH,adc=${peakAdc},diff=+${rawDiff},th=+${state.thresholdOffset}`);
+          el.cueBanner.textContent = `임계치(+${state.thresholdOffset})보다 약해요! 민감도를 낮춰보세요`;
+          el.cueBanner.className = 'bg-amber-50 border-2 border-amber-500 text-amber-950 rounded-2xl px-4 py-1.5 text-center text-sm sm:text-base font-black shadow-sm';
+          return;
+        }
+
+        // 임계치 초과 배율에 따라 물방울(+1) · 햇살(+2) · 영양제(+3) 자동 보상
+        let rewardName = '물방울';
+        let rewardEmoji = '💧';
+        let energyGain = 1;
+        let burstColor = '#0284C7';
+        if (rawDiff >= state.thresholdOffset * 2.4) {
+          rewardName = '영양제';
+          rewardEmoji = '🌟';
+          energyGain = 3;
+          burstColor = '#10B981';
+        } else if (rawDiff >= state.thresholdOffset * 1.6) {
+          rewardName = '햇살';
+          rewardEmoji = '☀️';
+          energyGain = 2;
+          burstColor = '#F59E0B';
+        }
+
+        treeBounce = 1.0;
+        sessionDiffs.push(rawDiff);
+        state.todayMoves += 1;
+        movesSinceRest += 1;
+        state.todayEnergy += energyGain;
+
+        playRewardSound(energyGain);
+        addSerialLog(`EMG_OK,adc=${peakAdc},diff=+${rawDiff},th=+${state.thresholdOffset},reward=+${energyGain}`);
+
+        const cw = el.treeCanvas.clientWidth || 320;
+        const ch = el.treeCanvas.clientHeight || 235;
+        const count = energyGain + 1;
+        for (let i = 0; i < count; i++) {
+          rewards.push({
+            emoji: rewardEmoji,
+            x: cw * 0.5 + (Math.random() - 0.5) * 110,
+            y: 44 + Math.random() * 18,
+            targetX: cw * 0.5 + (Math.random() - 0.5) * 30,
+            targetY: ch * 0.68,
+            t: 0
+          });
+        }
+        floatTexts.push({
+          text: `${rewardEmoji} ${rewardName} +${energyGain}`,
+          x: cw * 0.5 + (Math.random() - 0.5) * 60,
+          y: ch * 0.45,
+          life: 1.0,
+          color: burstColor
+        });
+
+        saveState();
+        updateUI();
+
+        if (state.todayEnergy >= DAILY_ENERGY_GOAL) {
+          isMeasuring = false;
+          completeTodaySession();
+        } else if (isMeasuring && movesSinceRest >= MOVES_PER_REST) {
+          startRestBreak();
+        }
+      }
+
+      let pendingSessionRecord = null;
+      function completeTodaySession(customDiff = null) {
+        const prevStage = getStage(state.totalDays);
+        state.totalDays += 1;
+        const newStage = getStage(state.totalDays);
+        const leveledUp = newStage.level > prevStage.level;
+
+        const avgDiff = customDiff !== null
+          ? customDiff
+          : (sessionDiffs.length > 0
+              ? Math.round(sessionDiffs.reduce((a, b) => a + b, 0) / sessionDiffs.length)
+              : Math.round(140 * (state.strengthScale / 100)));
+
+        if (state.initialAvgDiff === 0) state.initialAvgDiff = avgDiff;
+
+        pendingSessionRecord = { day: state.totalDays, avgDiff, fatigue: 'good' };
+        state.history.push(pendingSessionRecord);
+        state.todayEnergy = 0;
+        state.todayMoves = 0;
+        movesSinceRest = 0;
+        sessionElapsedSec = 0;
+        sessionDiffs = [];
+
+        addSerialLog(`SESSION_DONE,day=${state.totalDays},level=${newStage.level},avgDiff=+${avgDiff},th=+${state.thresholdOffset}`);
+        saveState();
+        updateUI();
+        playCompleteChime();
+
+        for (let i = 0; i < 26; i++) {
+          sparkles.push({
+            x: 0.5 + (Math.random() - 0.5) * 0.45,
+            y: 0.48 + (Math.random() - 0.5) * 0.25,
+            vx: (Math.random() - 0.5) * 0.012,
+            vy: -0.008 - Math.random() * 0.01,
+            life: 1.0,
+            color: i % 2 === 0 ? '#F59E0B' : '#10B981'
+          });
+        }
+
+        selectedFatigue = 'good';
+        fatigueButtons.forEach((b) => b.classList.toggle('selected', b.dataset.fatigue === 'good'));
+
+        el.modalEmoji.textContent = newStage.emoji;
+        el.modalTitle.textContent = leveledUp
+          ? `🎉 Lv.${newStage.level} ${newStage.name}로 성장!`
+          : '오늘 목표 달성!';
+        el.modalBody.textContent = leveledUp
+          ? `축하합니다! 나무가 '${newStage.name}' 단계로 자랐어요. 다리 컨디션을 선택해 주세요.`
+          : '오늘도 건강 나무가 자랐어요! 운동 후 다리 피로도를 체크해 주세요.';
+        el.modalDays.textContent = `${state.totalDays}일`;
+        el.modalPeak.textContent = `+${avgDiff} ADC`;
+        el.completeModal.classList.remove('hidden');
+      }
+
+      // ==================== 9. 캔버스 렌더링 ====================
+      function resizeCanvas(canvas) {
+        const rect = canvas.getBoundingClientRect();
+        if (rect.width === 0 || rect.height === 0) return;
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.round(rect.width * dpr);
+        canvas.height = Math.round(rect.height * dpr);
+        const ctx = canvas.getContext('2d');
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      function drawTreeScene() {
+        const canvas = el.treeCanvas;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (!w || !h) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        const sky = ctx.createLinearGradient(0, 0, 0, h);
+        sky.addColorStop(0, '#DFF3FF');
+        sky.addColorStop(0.72, '#F2FAEE');
+        sky.addColorStop(1, '#DCEFD4');
+        ctx.fillStyle = sky;
+        ctx.fillRect(0, 0, w, h);
+
+        ctx.save();
+        const sunX = w * 0.87;
+        const sunY = h * 0.28;
+        const pulse = Math.sin(animTime * 2.5) * 3 + (isMeasuring && !isResting ? 4 : 0);
+        ctx.fillStyle = 'rgba(251, 191, 36, 0.24)';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 28 + pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#FBBF24';
+        ctx.beginPath();
+        ctx.arc(sunX, sunY, 18, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+
+        const groundY = h * 0.78;
+        ctx.fillStyle = '#65B76D';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, groundY + 46, w * 0.65, 65, 0, Math.PI, 0);
+        ctx.fill();
+
+        ctx.fillStyle = '#8D5B3E';
+        ctx.beginPath();
+        ctx.ellipse(w / 2, groundY + 8, 54, 12, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        const stage = getStage(state.totalDays);
+        const sway = Math.sin(animTime * (isMeasuring && !isResting ? 4.5 : 2)) * (isMeasuring && !isResting ? 0.032 : 0.015);
+        const scaleY = 1 + treeBounce * 0.1;
+        const scaleX = 1 - treeBounce * 0.05;
+
+        ctx.save();
+        ctx.translate(w / 2, groundY + 4);
+        ctx.rotate(sway);
+        ctx.scale(scaleX, scaleY);
+
+        if (stage.level === 1) {
+          ctx.fillStyle = '#6D3E21';
+          ctx.beginPath();
+          ctx.ellipse(0, -10, 14, 18, 0.15, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#A16207';
+          ctx.beginPath();
+          ctx.ellipse(-4, -14, 4, 8, 0.2, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (stage.level === 2) {
+          ctx.strokeStyle = '#2E7D32';
+          ctx.lineWidth = 6;
+          ctx.lineCap = 'round';
+          ctx.beginPath();
+          ctx.moveTo(0, 0);
+          ctx.quadraticCurveTo(2, -25, 0, -44);
+          ctx.stroke();
+          ctx.fillStyle = '#4CAF50';
+          ctx.beginPath();
+          ctx.ellipse(-18, -46, 18, 10, -0.45, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.beginPath();
+          ctx.ellipse(18, -46, 18, 10, 0.45, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (stage.level === 3) {
+          ctx.fillStyle = '#795548';
+          ctx.fillRect(-7, -60, 14, 62);
+          ctx.fillStyle = '#388E3C';
+          ctx.beginPath();
+          ctx.arc(0, -72, 27, 0, Math.PI * 2);
+          ctx.arc(-20, -58, 18, 0, Math.PI * 2);
+          ctx.arc(20, -58, 18, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.fillStyle = '#66BB6A';
+          ctx.beginPath();
+          ctx.arc(-8, -80, 12, 0, Math.PI * 2);
+          ctx.fill();
+        } else {
+          ctx.fillStyle = '#6D4C41';
+          ctx.beginPath();
+          ctx.moveTo(-14, 2);
+          ctx.lineTo(-10, -68);
+          ctx.lineTo(10, -68);
+          ctx.lineTo(14, 2);
+          ctx.closePath();
+          ctx.fill();
+
+          ctx.fillStyle = '#2E7D32';
+          ctx.beginPath();
+          ctx.arc(0, -90, 41, 0, Math.PI * 2);
+          ctx.arc(-32, -72, 28, 0, Math.PI * 2);
+          ctx.arc(32, -72, 28, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.fillStyle = '#43A047';
+          ctx.beginPath();
+          ctx.arc(-11, -98, 22, 0, Math.PI * 2);
+          ctx.arc(17, -84, 19, 0, Math.PI * 2);
+          ctx.fill();
+
+          if (stage.level >= 5) {
+            const fruits = [[-25, -72], [23, -76], [0, -100], [-10, -64], [12, -92]];
+            for (const [fx, fy] of fruits) {
+              ctx.fillStyle = '#EF4444';
+              ctx.beginPath();
+              ctx.arc(fx, fy, 6, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.fillStyle = '#FCA5A5';
+              ctx.beginPath();
+              ctx.arc(fx - 2, fy - 2, 2, 0, Math.PI * 2);
+              ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+
+        ctx.font = '20px sans-serif';
+        ctx.textAlign = 'center';
+        for (let i = rewards.length - 1; i >= 0; i--) {
+          const r = rewards[i];
+          r.t += 0.045;
+          if (r.t >= 1) {
+            rewards.splice(i, 1);
+            continue;
+          }
+          const rx = r.x + (r.targetX - r.x) * r.t;
+          const ry = r.y + (r.targetY - r.y) * (r.t * r.t);
+          ctx.globalAlpha = 1 - r.t * 0.2;
+          ctx.fillText(r.emoji, rx, ry);
+          ctx.globalAlpha = 1;
+        }
+
+        for (let i = floatTexts.length - 1; i >= 0; i--) {
+          const ft = floatTexts[i];
+          ft.y -= 1.1;
+          ft.life -= 0.022;
+          if (ft.life <= 0) {
+            floatTexts.splice(i, 1);
+            continue;
+          }
+          ctx.save();
+          ctx.globalAlpha = ft.life;
+          ctx.font = '900 16px "Noto Sans KR", sans-serif';
+          ctx.fillStyle = ft.color;
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 4;
+          ctx.strokeText(ft.text, ft.x, ft.y);
+          ctx.fillText(ft.text, ft.x, ft.y);
+          ctx.restore();
+        }
+
+        for (let i = sparkles.length - 1; i >= 0; i--) {
+          const sp = sparkles[i];
+          sp.x += sp.vx;
+          sp.y += sp.vy;
+          sp.life -= 0.025;
+          if (sp.life <= 0) {
+            sparkles.splice(i, 1);
+            continue;
+          }
+          ctx.globalAlpha = sp.life;
+          ctx.fillStyle = sp.color;
+          ctx.beginPath();
+          ctx.arc(sp.x * w, sp.y * h, 5 * sp.life, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+
+      function drawEmgWave() {
+        const canvas = el.emgWaveCanvas;
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (!w || !h) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        // 시각화 범위: 0 ~ 550 ADC (저강도·미세 근활성도 변화가 잘 보이도록)
+        const maxVis = 550;
+        const baseY = h - Math.min(1, state.baselineAdc / maxVis) * (h - 8) - 4;
+        const threshAdc = state.baselineAdc + state.thresholdOffset;
+        const threshY = h - Math.min(1, threshAdc / maxVis) * (h - 8) - 4;
+
+        // 안정 기준선 (회색 실선)
+        ctx.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(0, baseY);
+        ctx.lineTo(w, baseY);
+        ctx.stroke();
+
+        // 사용자 조절 임계치 선 (노란 점선)
+        ctx.strokeStyle = 'rgba(251, 191, 36, 0.85)';
+        ctx.setLineDash([5, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(0, threshY);
+        ctx.lineTo(w, threshY);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // 임계치 라벨
+        ctx.fillStyle = '#FBBF24';
+        ctx.font = 'bold 10px sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(`임계치 ${threshAdc}`, w - 6, Math.max(11, threshY - 3));
+
+        // 파형 선
+        ctx.strokeStyle = isResting ? '#38BDF8' : (isMeasuring ? '#34D399' : '#64748B');
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        const len = emgWaveHistory.length;
+        for (let i = 0; i < len; i++) {
+          const x = (w * i) / (len - 1);
+          const norm = Math.min(1, Math.max(0.03, emgWaveHistory[i] / maxVis));
+          const y = h - norm * (h - 8) - 4;
+          if (i === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        }
+        ctx.stroke();
+      }
+
+      function drawTrendChart() {
+        const canvas = el.trendCanvas;
+        resizeCanvas(canvas);
+        const w = canvas.clientWidth;
+        const h = canvas.clientHeight;
+        if (!w || !h) return;
+        const ctx = canvas.getContext('2d');
+        ctx.clearRect(0, 0, w, h);
+
+        const padL = 44, padR = 16, padT = 18, padB = 28;
+        const plotW = w - padL - padR;
+        const plotH = h - padT - padB;
+        const yMax = 320;
+
+        ctx.strokeStyle = '#E5E7EB';
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+          const y = padT + (plotH * i) / 4;
+          ctx.beginPath();
+          ctx.moveTo(padL, y);
+          ctx.lineTo(w - padR, y);
+          ctx.stroke();
+
+          const val = Math.round(yMax - i * (yMax / 4));
+          ctx.fillStyle = '#64748B';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'right';
+          ctx.fillText(`+${val}`, padL - 6, y + 4);
+        }
+
+        if (state.history.length === 0) {
+          ctx.fillStyle = '#94A3B8';
+          ctx.font = 'bold 14px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText('운동을 완료하면 일별 평균 진폭(+ADC) 추이가 표시됩니다.', w / 2, h / 2);
+          return;
+        }
+
+        const base = state.initialAvgDiff || state.history[0].avgDiff;
+        const refY = padT + plotH * (1 - Math.min(base, yMax) / yMax);
+        ctx.save();
+        ctx.strokeStyle = '#94A3B8';
+        ctx.setLineDash([4, 4]);
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.moveTo(padL, refY);
+        ctx.lineTo(w - padR, refY);
+        ctx.stroke();
+        ctx.restore();
+
+        const pts = state.history.map((item, idx) => {
+          const x = state.history.length === 1
+            ? padL + plotW / 2
+            : padL + (plotW * idx) / (state.history.length - 1);
+          const y = padT + plotH * (1 - Math.min(item.avgDiff, yMax) / yMax);
+          return { x, y, ...item };
+        });
+
+        ctx.strokeStyle = '#1B5E3A';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        pts.forEach((p, i) => {
+          if (i === 0) ctx.moveTo(p.x, p.y);
+          else ctx.lineTo(p.x, p.y);
+        });
+        ctx.stroke();
+
+        pts.forEach((p) => {
+          ctx.fillStyle = p.fatigue === 'tired' ? '#D97706' : '#10B981';
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, 5, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          ctx.fillStyle = '#475569';
+          ctx.font = 'bold 11px sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(`${p.day}일`, p.x, h - 8);
+        });
+      }
+
+      // ==================== 10. 메인 루프 ====================
+      let lastFrameTime = performance.now();
+      let waveSampleAccum = 0;
+      let uiClockAccum = 0;
+
+      function tick(now) {
+        const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+        lastFrameTime = now;
+        animTime += dt;
+        treeBounce = Math.max(0, treeBounce - dt * 3.5);
+        emgBurstEnv = Math.max(0, emgBurstEnv - dt * 3.0);
+
+        if (isResting) {
+          restRemainingSec -= dt;
+          el.restCountdown.textContent = `${Math.max(1, Math.ceil(restRemainingSec))}초`;
+          el.restProgressLabel.textContent = `휴식 중 (${Math.max(1, Math.ceil(restRemainingSec))}초 남음)`;
+          if (restRemainingSec <= 0) {
+            endRestBreak();
+          }
+        } else if (isMeasuring) {
+          sessionElapsedSec += dt;
+          uiClockAccum += dt;
+          if (uiClockAccum >= 0.5) {
+            uiClockAccum = 0;
+            el.todayActivitySummary.textContent = `감지된 움직임 ${state.todayMoves}회 · ${formatTime(sessionElapsedSec)}`;
+          }
+          cycleTimer += dt;
+          if (cycleTimer >= AUTO_INTERVAL_SEC) {
+            cycleTimer = 0;
+            triggerMovementBurst();
+          }
+        } else {
+          cycleTimer = 0;
+        }
+
+        const burstVal = emgBurstEnv * lastBurstDiff;
+        const noise = (Math.random() - 0.5) * (emgBurstEnv > 0.1 ? 18 : 6);
+        currentAdc = Math.min(ADC_MAX, Math.max(10, state.baselineAdc + burstVal + noise));
+
+        waveSampleAccum += dt;
+        if (waveSampleAccum >= 0.035) {
+          waveSampleAccum = 0;
+          emgWaveHistory.push(currentAdc);
+          if (emgWaveHistory.length > 90) emgWaveHistory.shift();
+        }
+
+        const curDiff = Math.max(0, Math.round(currentAdc - state.baselineAdc));
+        el.emgReadout.textContent = isResting
+          ? `이완 휴식 중 (${Math.round(currentAdc)} ADC)`
+          : (isMeasuring
+              ? `측정 중 (${Math.round(currentAdc)} ADC / +${curDiff})`
+              : `대기 중 (${Math.round(currentAdc)} ADC)`);
+
+        drawTreeScene();
+        drawEmgWave();
+        requestAnimationFrame(tick);
+      }
+
+      // ==================== 11. 이벤트 바인딩 ====================
+      el.btnToggleMeasure.addEventListener('click', () => {
+        ensureAudio();
+        if (isResting) {
+          endRestBreak();
+          return;
+        }
+        isMeasuring = !isMeasuring;
+        cycleTimer = isMeasuring ? AUTO_INTERVAL_SEC * 0.65 : 0;
+        updateUI();
+      });
+
+      el.btnSkipRest.addEventListener('click', () => {
+        ensureAudio();
+        endRestBreak();
+      });
+
+      el.btnManualStep.addEventListener('click', () => {
+        ensureAudio();
+        triggerMovementBurst();
+      });
+
+      window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space' && !e.repeat && !el.panelExercise.classList.contains('hidden')) {
+          e.preventDefault();
+          ensureAudio();
+          triggerMovementBurst();
+        }
+      });
+
+      el.thresholdSlider.addEventListener('input', () => {
+        state.thresholdOffset = Number(el.thresholdSlider.value);
+        el.thresholdVal.textContent = `+${state.thresholdOffset} ADC`;
+        saveState();
+      });
+
+      el.simStrength.addEventListener('input', () => {
+        state.strengthScale = Number(el.simStrength.value);
+        el.simStrengthVal.textContent = `${state.strengthScale}%`;
+      });
+
+      el.btnCalibrate.addEventListener('click', () => {
+        ensureAudio();
+        state.baselineAdc = Math.round(105 + Math.random() * 35);
+        emgWaveHistory.fill(state.baselineAdc);
+        addSerialLog(`CALIBRATE,baselineAdc=${state.baselineAdc},th=+${state.thresholdOffset}`);
+        saveState();
+        updateUI();
+        showToast(`안정 기준선을 ${state.baselineAdc} ADC로 보정했어요.`);
+      });
+
+      el.btnQuickDay.addEventListener('click', () => {
+        ensureAudio();
+        const simDiff = Math.round(145 * (state.strengthScale / 100) + (Math.random() - 0.5) * 18);
+        completeTodaySession(simDiff);
+      });
+
+      el.btnReset.addEventListener('click', () => {
+        isMeasuring = false;
+        isResting = false;
+        movesSinceRest = 0;
+        sessionElapsedSec = 0;
+        state.totalDays = 0;
+        state.todayEnergy = 0;
+        state.todayMoves = 0;
+        state.baselineAdc = 120;
+        state.thresholdOffset = 65;
+        state.initialAvgDiff = 0;
+        state.history = [];
+        sessionDiffs = [];
+        serialLines = ['MyoWare sEMG + Arduino UNO Ready (Reset)'];
+        el.serialLogBox.textContent = serialLines.join('\n');
+        saveState();
+        updateUI();
+        showToast('성장 기록을 초기화했어요.');
+      });
+
+      el.btnSoundToggle.addEventListener('click', () => {
+        state.soundOn = !state.soundOn;
+        if (state.soundOn) playTone(523.25, 0.09);
+        saveState();
+        updateUI();
+      });
+
+      fatigueButtons.forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedFatigue = btn.dataset.fatigue;
+          fatigueButtons.forEach((b) => b.classList.toggle('selected', b === btn));
+        });
+      });
+
+      el.btnCloseModal.addEventListener('click', () => {
+        if (pendingSessionRecord) {
+          pendingSessionRecord.fatigue = selectedFatigue;
+          addSerialLog(`FATIGUE_CHECK,day=${pendingSessionRecord.day},status=${selectedFatigue}`);
+          if (selectedFatigue === 'tired') {
+            state.thresholdOffset = Math.max(25, state.thresholdOffset - 15);
+            showToast(`뻐근함 기록 반영: 다음 감지 임계치를 +${state.thresholdOffset} ADC로 완화했어요.`);
+          }
+          pendingSessionRecord = null;
+          saveState();
+          updateUI();
+        }
+        el.completeModal.classList.add('hidden');
+      });
+
+      el.tabExercise.addEventListener('click', () => {
+        el.tabExercise.classList.add('active');
+        el.tabHealth.classList.remove('active');
+        el.panelExercise.classList.remove('hidden');
+        el.panelHealth.classList.add('hidden');
+        resizeCanvas(el.treeCanvas);
+        resizeCanvas(el.emgWaveCanvas);
+      });
+
+      el.tabHealth.addEventListener('click', () => {
+        el.tabHealth.classList.add('active');
+        el.tabExercise.classList.remove('active');
+        el.panelHealth.classList.remove('hidden');
+        el.panelExercise.classList.add('hidden');
+        updateHealthPanel();
+      });
+
+      // 아두이노(.ino) 코드 복사 (PMC9246860 MyoWare + Arduino UNO 기준선/민감도/휴식 알림 반영)
+      const ARDUINO_SKETCH = `// MyoWare sEMG + Arduino UNO 건강 나무 게이미피케이션 (PMC9246860 참고)
+// - 안정 시 기준선(Baseline) 자동 보정 + 미세 근활성도 민감도 임계치 조절
+// - 근피로 예방: 10회 움직임마다 15초 이완 휴식 알림
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <EEPROM.h>
+
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+const int PIN_EMG = A0, PIN_POT_TH = A1, PIN_BTN = 2, PIN_LED = 6, PIN_BUZZER = 8;
+const int DAILY_GOAL = 30, MOVES_PER_REST = 10;
+const unsigned long REST_MS = 15000;
+const uint16_t LV_DAYS[5] = {0, 2, 5, 10, 20};
+
+uint16_t totalDays = 0;
+int emgBase = 120, thOffset = 65, todayEnergy = 0, movesSinceRest = 0, peakDiff = 0;
+long diffSum = 0; int moveCount = 0;
+bool active = false, resting = false, inBurst = false, lastBtn = HIGH;
+unsigned long burstStart = 0, restStart = 0;
+
+int getLevel(uint16_t d) {
+  int lv = 1;
+  for (int i = 0; i < 5; i++) if (d >= LV_DAYS[i]) lv = i + 1;
+  return lv;
+}
+
+void calibrateBaseline() {
+  long s = 0;
+  for (int i = 0; i < 50; i++) { s += analogRead(PIN_EMG); delay(20); }
+  emgBase = s / 50;
+  Serial.print("CALIBRATE,baselineAdc="); Serial.println(emgBase);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIN_BTN, INPUT_PULLUP);
+  pinMode(PIN_LED, OUTPUT); pinMode(PIN_BUZZER, OUTPUT);
+  display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  EEPROM.get(0, totalDays); if (totalDays > 5000) totalDays = 0;
+  calibrateBaseline();
+  Serial.println("MyoWare sEMG + Arduino UNO Ready");
+}
+
+void loop() {
+  unsigned long now = millis();
+  bool btn = digitalRead(PIN_BTN);
+  if (btn == LOW && lastBtn == HIGH) {
+    if (resting) { resting = false; Serial.println("REST_END"); }
+    else active = !active;
+    delay(180);
+  }
+  lastBtn = btn;
+
+  // 가변저항(A1)으로 개인별 민감도 임계치(+25 ~ +220 ADC) 실시간 조절 가능
+  thOffset = map(analogRead(PIN_POT_TH), 0, 1023, 25, 220);
+
+  if (resting) {
+    if (now - restStart >= REST_MS) { resting = false; tone(PIN_BUZZER, 587, 120); }
+  } else if (active) {
+    int raw = analogRead(PIN_EMG);
+    int diff = max(0, raw - emgBase);
+    if (!inBurst && diff >= thOffset) {
+      inBurst = true; burstStart = now; peakDiff = diff; digitalWrite(PIN_LED, HIGH);
+    }
+    if (inBurst) {
+      if (diff > peakDiff) peakDiff = diff;
+      if (diff < thOffset / 2) {
+        unsigned long dur = now - burstStart;
+        inBurst = false; digitalWrite(PIN_LED, LOW);
+        if (dur >= 100) {
+          int gain = (peakDiff >= thOffset * 2.4) ? 3 : ((peakDiff >= thOffset * 1.6) ? 2 : 1);
+          todayEnergy += gain; diffSum += peakDiff; moveCount++; movesSinceRest++;
+          tone(PIN_BUZZER, 523 + gain * 120, 90);
+          Serial.print("EMG_OK,adc="); Serial.print(raw);
+          Serial.print(",diff=+"); Serial.print(peakDiff);
+          Serial.print(",th=+"); Serial.print(thOffset);
+          Serial.print(",reward=+"); Serial.println(gain);
+
+          if (todayEnergy >= DAILY_GOAL) {
+            totalDays++; EEPROM.put(0, totalDays);
+            int avgD = moveCount > 0 ? diffSum / moveCount : 0;
+            Serial.print("SESSION_DONE,day="); Serial.print(totalDays);
+            Serial.print(",level="); Serial.print(getLevel(totalDays));
+            Serial.print(",avgDiff=+"); Serial.println(avgD);
+            todayEnergy = 0; diffSum = 0; moveCount = 0; movesSinceRest = 0; active = false;
+            tone(PIN_BUZZER, 1046, 250);
+          } else if (movesSinceRest >= MOVES_PER_REST) {
+            resting = true; restStart = now; movesSinceRest = 0;
+            tone(PIN_BUZZER, 440, 200);
+            Serial.println("REST_BREAK,duration=15s");
+          }
+        }
+      }
+    }
+  }
+
+  display.clearDisplay(); display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(2); display.setCursor(0, 0);
+  if (resting) {
+    display.println("REST 15s");
+    display.print((REST_MS - (now - restStart)) / 1000); display.println("s left");
+  } else {
+    display.print("LV."); display.print(getLevel(totalDays));
+    display.print(" D"); display.println(totalDays);
+    display.print(active ? "GO " : "WAIT ");
+    display.print(todayEnergy); display.print("/"); display.println(DAILY_GOAL);
+  }
+  display.display();
+  delay(25);
+}`;
+
+      el.btnCopyArduino.addEventListener('click', () => {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(ARDUINO_SKETCH)
+            .then(() => showToast('논문 반영 아두이노(.ino) 코드를 복사했어요!'))
+            .catch(() => fallbackCopy(ARDUINO_SKETCH));
+        } else {
+          fallbackCopy(ARDUINO_SKETCH);
+        }
+      });
+
+      function fallbackCopy(text) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand('copy');
+          showToast('논문 반영 아두이노(.ino) 코드를 복사했어요!');
+        } catch (e) {
+          showToast('복사에 실패했습니다.');
+        }
+        document.body.removeChild(ta);
+      }
+
+      // ==================== 12. 초기화 ====================
+      window.addEventListener('resize', () => {
+        resizeCanvas(el.treeCanvas);
+        resizeCanvas(el.emgWaveCanvas);
+        if (!el.panelHealth.classList.contains('hidden')) drawTrendChart();
+      });
+
+      window.addEventListener('load', () => {
+        loadState();
+        resizeCanvas(el.treeCanvas);
+        resizeCanvas(el.emgWaveCanvas);
+        updateUI();
+        requestAnimationFrame(tick);
+      });
+    })();
+  </script>
+</body>
+</html>
